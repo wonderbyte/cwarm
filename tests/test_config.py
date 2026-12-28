@@ -157,3 +157,31 @@ def test_negative_settle(tmp_path):
     data = {"defaults": {"settle_seconds": -1}, "accounts": [{"id": "x", "schedule": "0 5 * * *"}]}
     with pytest.raises(ConfigError, match="settle_seconds"):
         load_config(_write(tmp_path, data))
+
+
+def test_launch_defaults_to_run(tmp_path):
+    cfg = load_config(_write(tmp_path, {"accounts": [{"id": "x", "schedule": "0 5 * * *"}]}))
+    assert cfg.defaults.launch == "run"
+    assert cfg.accounts[0].launch == "run"
+
+
+def test_launch_switch_default_and_per_account_override(tmp_path):
+    data = {"defaults": {"launch": "switch"}, "accounts": [
+        {"id": "x", "schedule": "0 5 * * *"},
+        {"id": "y", "schedule": "0 6 * * *", "launch": "run"},
+    ]}
+    cfg = load_config(_write(tmp_path, data))
+    assert cfg.accounts[0].launch == "switch"
+    assert cfg.accounts[1].launch == "run"
+
+
+@pytest.mark.parametrize("where", ["defaults", "account"])
+def test_invalid_launch_rejected(tmp_path, where):
+    acct = {"id": "x", "schedule": "0 5 * * *"}
+    data = {"accounts": [acct]}
+    if where == "defaults":
+        data["defaults"] = {"launch": "bogus"}
+    else:
+        acct["launch"] = "bogus"
+    with pytest.raises(ConfigError, match="launch"):
+        load_config(_write(tmp_path, data))

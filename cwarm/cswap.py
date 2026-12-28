@@ -52,6 +52,7 @@ class ListedAccount:
     window_open: bool | None  # True=warm, False=closed, None=usage unavailable
     cred_status: str  # cswap's usageStatus verbatim ("ok", "no_credentials", ...)
     setup_token: bool = False  # long-lived `claude setup-token` account (see _is_setup_token)
+    window_reset: str | None = None  # HH:MM if a window is open, else None
 
     def matches(self, account_id: str) -> bool:
         return account_id == self.slot or account_id.lower() == self.email.lower()
@@ -96,6 +97,7 @@ def list_accounts() -> list[ListedAccount]:
                 window_open=_window_open(entry),
                 cred_status=str(entry.get("usageStatus") or "unknown"),
                 setup_token=_is_setup_token(entry),
+                window_reset=_window_reset(entry),
             )
         )
     return accounts
@@ -115,6 +117,16 @@ def switch_to(account_id: str, *, backup: bool = True) -> None:
     if not backup:
         args.append("--force")
     _run(args)
+
+
+def run_prefix(account_id: str) -> list[str]:
+    """argv prefix that launches an agent CLI as `account_id` without switching.
+
+    `cswap run` (experimental in cswap) runs the CLI under its own config profile,
+    leaving the default login and the active account untouched. Append the agent's
+    own arguments after it.
+    """
+    return [CSWAP, "run", account_id, "--"]
 
 
 def _identity(entry: dict[str, Any]) -> tuple[str | None, str | None]:

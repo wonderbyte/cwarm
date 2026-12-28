@@ -133,7 +133,8 @@ window is always available to switch into:
 | `message` | no | `"Hi"` | the warmup message |
 | `model` | no | `"haiku"` | model for the ping (passed as `--model`); a ping needs no more. `null` = agent default |
 | `timezone` | no | `Asia/Kolkata` | IANA tz name |
-| `settle_seconds` | no | `3` | delay after switching before sending |
+| `settle_seconds` | no | `3` | delay after switching before sending (`launch: "switch"` only) |
+| `launch` | no | `"run"` | `"run"` or `"switch"`; see [Launch modes](#launch-modes) |
 | `skip_if_warm` | no | `false` | skip if the window is already open (saves usage) |
 | `agent` | no | `claude` | which coding agent warms this account (currently `claude`) |
 
@@ -211,6 +212,23 @@ One line per warmup time (`cwarm` must be on PATH):
 differs. On macOS use `launchd` or `cron`; on Windows use Task Scheduler (or run
 `cwarm daemon` as a service). The tool needs `claude` and `cswap` available on
 that OS.
+
+## Launch modes
+
+`launch` controls how cwarm runs `claude` as the account it is warming:
+
+- **`"run"` (default)** — uses `cswap run <account> -- claude args…`. The warmup
+  runs under cswap's own profile for that account, so your default login and
+  active account are never touched, and no switch-back is needed. `cswap run` is
+  **experimental** in claude-swap (needs 1.8.0 or newer).
+- **`"switch"`** — the older behaviour: `cswap switch` to the account, wait
+  `settle_seconds`, send, then switch back to the account that was active.
+
+Set it in `defaults` or per account. To opt back out of `run`:
+
+```json
+{ "defaults": { "launch": "switch" }, "accounts": [ … ] }
+```
 
 ## Tips
 

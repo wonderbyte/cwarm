@@ -14,7 +14,7 @@ SAVED = cswap.ActiveAccount(slot="9", email="saved@x.com", window_reset="10:00")
 @pytest.fixture
 def cfg(tmp_path):
     data = {
-        "defaults": {"settle_seconds": 0},
+        "defaults": {"settle_seconds": 0, "launch": "switch"},
         "accounts": [
             {"id": "a@x.com", "schedule": "0 5 * * *"},
             {"id": "2", "schedule": "0 7 * * *"},
@@ -151,7 +151,7 @@ def test_run_single_account(cfg, harness):
 def test_disabled_account_skipped_in_select(tmp_path, harness):
     """AC1: disabled accounts are skipped in a full-batch run."""
     data = {
-        "defaults": {"settle_seconds": 0},
+        "defaults": {"settle_seconds": 0, "launch": "switch"},
         "accounts": [
             {"id": "on@x.com", "schedule": "0 5 * * *"},
             {"id": "off@x.com", "schedule": "0 6 * * *", "enabled": False},

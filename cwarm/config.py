@@ -18,6 +18,8 @@ from .cron import to_trigger
 # 5-field cron, the subset APScheduler's CronTrigger.from_crontab accepts.
 _CRON_FIELDS = 5
 
+LAUNCH_MODES = ("run", "switch")
+
 
 class ConfigError(ValueError):
     """Raised when the config file is missing, malformed, or invalid."""
@@ -31,6 +33,7 @@ class Defaults:
     timezone: str = "Asia/Kolkata"
     settle_seconds: int = 3
     skip_if_warm: bool = False
+    launch: str = "run"  # "run" = `cswap run` (no switching); "switch" = `cswap switch`
 
 
 @dataclass(frozen=True)
@@ -44,6 +47,7 @@ class Account:
     timezone: str
     settle_seconds: int
     skip_if_warm: bool
+    launch: str
 
 
 @dataclass(frozen=True)
@@ -102,12 +106,14 @@ def _build_defaults(raw: object) -> Defaults:
     timezone = raw.get("timezone", base.timezone)
     settle = raw.get("settle_seconds", base.settle_seconds)
     skip = raw.get("skip_if_warm", base.skip_if_warm)
+    launch = raw.get("launch", base.launch)
     _check_agent("defaults", agent)
     _check_message("defaults", message)
     _check_model("defaults", model)
     _check_timezone("defaults", timezone)
     _check_settle("defaults", settle)
     _check_bool("defaults.skip_if_warm", skip)
+    _check_launch("defaults", launch)
     return Defaults(
         agent=agent,
         message=message,
@@ -115,6 +121,7 @@ def _build_defaults(raw: object) -> Defaults:
         timezone=timezone,
         settle_seconds=settle,
         skip_if_warm=skip,
+        launch=launch,
     )
 
 
@@ -139,12 +146,14 @@ def _build_account(raw: object, defaults: Defaults, index: int) -> Account:
     timezone = raw.get("timezone", defaults.timezone)
     settle = raw.get("settle_seconds", defaults.settle_seconds)
     skip = raw.get("skip_if_warm", defaults.skip_if_warm)
+    launch = raw.get("launch", defaults.launch)
     _check_agent(f"{where} ({account_id})", agent)
     _check_message(f"{where} ({account_id})", message)
     _check_model(f"{where} ({account_id})", model)
     _check_timezone(f"{where} ({account_id})", timezone)
     _check_settle(f"{where} ({account_id})", settle)
     _check_bool(f"{where} ({account_id}).skip_if_warm", skip)
+    _check_launch(f"{where} ({account_id})", launch)
 
     return Account(
         id=account_id,
@@ -156,6 +165,7 @@ def _build_account(raw: object, defaults: Defaults, index: int) -> Account:
         timezone=timezone,
         settle_seconds=settle,
         skip_if_warm=skip,
+        launch=launch,
     )
 
 
@@ -196,6 +206,11 @@ def _check_agent(where: str, value: object) -> None:
         raise ConfigError(
             f"{where}.agent: must be one of {known_agents()}, got {value!r}"
         )
+
+
+def _check_launch(where: str, value: object) -> None:
+    if value not in LAUNCH_MODES:
+        raise ConfigError(f"{where}.launch: must be one of {list(LAUNCH_MODES)}, got {value!r}")
 
 
 def _check_model(where: str, value: object) -> None:
