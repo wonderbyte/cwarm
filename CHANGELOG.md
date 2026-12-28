@@ -4,6 +4,12 @@ All notable changes are documented here. This file is managed by
 [Commitizen](https://commitizen-tools.github.io/commitizen/) — run `cz bump`
 to cut a version and prepend the next entry from Conventional Commits.
 
+## v0.4.0 (2026-12-28)
+
+### Feat
+
+- **warmup**: warm via `cswap run` by default
+
 ## v0.3.0 (2026-12-28)
 
 ### Feat
