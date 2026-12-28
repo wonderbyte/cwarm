@@ -163,3 +163,20 @@ def test_disabled_account_skipped_in_select(tmp_path, harness):
     results = run_batch(cfg)  # all enabled
     assert [r.account_id for r in results] == ["on@x.com"]
     assert "off@x.com" not in harness
+
+
+def test_setup_token_account_warmed_even_when_window_reads_open(cfg, harness, monkeypatch):
+    """A setup-token account's open window may be cswap's probe, so skip-if-warm is bypassed."""
+    monkeypatch.setattr(
+        cswap,
+        "list_accounts",
+        lambda: [
+            cswap.ListedAccount(
+                slot="5", email="warm@x.com", active=False, window_open=True,
+                cred_status="ok", setup_token=True,
+            )
+        ],
+    )
+    results = run_batch(cfg, ["warm@x.com"])
+    assert results[0].outcome == "ok"
+    assert "warm@x.com" in harness

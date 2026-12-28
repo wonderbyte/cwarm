@@ -51,6 +51,7 @@ class ListedAccount:
     active: bool
     window_open: bool | None  # True=warm, False=closed, None=usage unavailable
     cred_status: str  # cswap's usageStatus verbatim ("ok", "no_credentials", ...)
+    setup_token: bool = False  # long-lived `claude setup-token` account (see _is_setup_token)
 
     def matches(self, account_id: str) -> bool:
         return account_id == self.slot or account_id.lower() == self.email.lower()
@@ -94,6 +95,7 @@ def list_accounts() -> list[ListedAccount]:
                 active=bool(entry.get("active")),
                 window_open=_window_open(entry),
                 cred_status=str(entry.get("usageStatus") or "unknown"),
+                setup_token=_is_setup_token(entry),
             )
         )
     return accounts
@@ -138,6 +140,20 @@ def _window_reset(entry: dict[str, Any]) -> str | None:
         return None
     clock = five_hour.get("clock")
     return str(clock) if clock else None
+
+
+def _is_setup_token(entry: dict[str, Any]) -> bool:
+    """True for a setup-token account (`cswap add-token`).
+
+    cswap marks these with `usageStatus == "setup-token"` (header probe off) or
+    `usage.source == "headers"` (usage read from a probe request's rate-limit
+    headers). Their credentials are healthy; "setup-token" is not in
+    `_BROKEN_CRED_STATUSES`.
+    """
+    usage = entry.get("usage")
+    if isinstance(usage, dict) and usage.get("source") == "headers":
+        return True
+    return entry.get("usageStatus") == "setup-token"
 
 
 def _window_open(entry: dict[str, Any]) -> bool | None:

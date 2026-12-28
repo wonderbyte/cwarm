@@ -181,7 +181,9 @@ def _cmd_list(config: Config) -> int:
     def cred_state(match) -> str:
         if isinstance(match, str):
             return match
-        return "ok" if match.credentials_ok else match.cred_status
+        if not match.credentials_ok:
+            return match.cred_status
+        return "token" if match.setup_token else "ok"
 
     rows = []
     degraded = 0

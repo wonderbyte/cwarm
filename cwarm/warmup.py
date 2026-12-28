@@ -16,7 +16,7 @@ from types import ModuleType
 from .agent import get_agent, get_switcher
 from .config import Account
 from .cswap import CswapError
-from .log import log_attempt
+from .log import log_attempt, log_event
 
 # Outcomes (FR11)
 OK = "ok"
@@ -48,7 +48,12 @@ def warm_account(account: Account, *, backup_current: bool = True) -> WarmResult
 
     if account.skip_if_warm and switcher:
         try:
-            if _is_warm(switcher, account):
+            listed = _listed(switcher, account)
+            if listed and listed.setup_token:
+                # cswap's header probe is itself an inference request, so an open
+                # window on a setup-token account proves nothing about our schedule.
+                log_event("skip-if-warm-ignored", account=account.id, reason="setup-token")
+            elif listed and listed.window_open:
                 log_attempt(account.id, SKIPPED, error="already-warm")
                 return WarmResult(account.id, SKIPPED, error="already-warm")
         except CswapError as exc:
@@ -83,10 +88,9 @@ def _send(command: tuple[str, ...], message: str) -> None:
         raise RuntimeError(detail[-1] if detail else f"{command[0]} exited {proc.returncode}")
 
 
-def _is_warm(switcher: ModuleType, account: Account) -> bool:
-    """True if the account's usage window is already open (skip-if-warm, FR6)."""
-    listed = next((a for a in switcher.list_accounts() if a.matches(account.id)), None)
-    return bool(listed and listed.window_open)
+def _listed(switcher: ModuleType, account: Account):
+    """The switcher's live record for `account` (skip-if-warm, FR6), or None."""
+    return next((a for a in switcher.list_accounts() if a.matches(account.id)), None)
 
 
 def _reset(switcher: ModuleType | None) -> str | None:

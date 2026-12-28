@@ -23,6 +23,12 @@ ruff check .
 pytest
 ```
 
+## Setup-token accounts
+
+`cswap._is_setup_token` flags an account when `usage.source == "headers"` or
+`usageStatus == "setup-token"`. Their "window open" reading may come from cswap's
+own header probe, so `warm_account` ignores `skip_if_warm` for them and always sends.
+
 ## Architecture
 
 One small package, flat modules. Everything except the switcher and the send is

@@ -180,3 +180,29 @@ def test_malformed_entries_are_skipped(monkeypatch):
     )
     accounts = cswap.list_accounts()
     assert [a.slot for a in accounts] == ["8"]
+
+
+def test_setup_token_detected_by_headers_source_and_status(monkeypatch):
+    payload = {
+        "schemaVersion": 1,
+        "accounts": [
+            {
+                "number": 1,
+                "email": "a@example.com",
+                "usageStatus": "ok",
+                "usage": {"fiveHour": {"clock": "10:00"}, "source": "headers"},
+            },
+            {"number": 2, "email": "b@example.com", "usageStatus": "setup-token", "usage": None},
+            {"number": 3, "email": "c@example.com", "usageStatus": "ok", "usage": {"fiveHour": None}},
+        ],
+    }
+    _stub(monkeypatch, json.dumps(payload))
+    a1, a2, a3 = cswap.list_accounts()
+    assert a1.setup_token and a1.window_open is True
+    assert a2.setup_token and a2.credentials_ok  # not treated as broken
+    assert not a3.setup_token
+
+
+def test_normal_accounts_not_flagged_as_setup_token(monkeypatch):
+    _stub(monkeypatch, LIST_JSON)
+    assert not any(a.setup_token for a in cswap.list_accounts())
