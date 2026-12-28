@@ -221,6 +221,22 @@ that OS.
 - The daemon doesn't poll — it sleeps until the next job (~25 MB RAM, ~0% CPU
   idle).
 
+## Setup-token accounts
+
+Accounts added to cswap with `cswap add-token` (a long-lived token from
+`claude setup-token`) work like any other: cwarm warms them on schedule, and
+`cwarm list` shows `token` in the CREDS column.
+
+`skip_if_warm` is ignored for them, so they are always warmed. cswap's
+`usage.headerProbe` setting reads their usage by sending a real request, which
+opens the 5-hour window whenever anything polls cswap. An open window on such an
+account therefore doesn't show that your schedule started it. If you want
+windows anchored only by your schedule, turn the probe off:
+
+```bash
+cswap config set usage.headerProbe false
+```
+
 ## Safety
 
 - No credentials stored or logged — `claude-swap` owns them.
