@@ -1,5 +1,8 @@
 """Warm a single account: (optionally switch) -> settle -> send message (FR4).
 
+Two launch modes for switcher-backed agents: `run` (default) sends via `cswap run`,
+which leaves the active login alone; `switch` swaps the active account first.
+
 The send is just the agent's configured command with the message appended
 (`claude -p "Hi"`). If the agent has a switcher, we switch to the target account
 first; a fresh process then reads the swapped credentials at startup, so no
@@ -13,6 +16,7 @@ import time
 from dataclasses import dataclass
 from types import ModuleType
 
+from . import cswap
 from .agent import get_agent, get_switcher
 from .config import Account
 from .cswap import CswapError
@@ -60,12 +64,14 @@ def warm_account(account: Account, *, backup_current: bool = True) -> WarmResult
             # Can't tell if warm — fall through and warm it rather than skip blindly.
             log_attempt(account.id, "warn", error=f"skip-check-failed: {exc}")
 
-    command = agent.command
+    run_mode = uses_run(account)
+    args = agent.command[1:] if run_mode else agent.command
     if account.model:
-        command = (*command, "--model", account.model)
+        args = (*args, "--model", account.model)
+    command = (*cswap.run_prefix(account.id), *args) if run_mode else args
 
     try:
-        if switcher:
+        if switcher and not run_mode:
             switcher.switch_to(account.id, backup=backup_current)
             if account.settle_seconds > 0:
                 time.sleep(account.settle_seconds)
@@ -75,16 +81,33 @@ def warm_account(account: Account, *, backup_current: bool = True) -> WarmResult
         log_attempt(account.id, FAILED, error=result.error)
         return result
 
-    reset = _reset(switcher)
+    reset = _reset(switcher, account if run_mode else None)
     log_attempt(account.id, OK, reset=reset)
     return WarmResult(account.id, OK, reset=reset)
+
+
+def uses_run(account: Account) -> bool:
+    """True when `account` is warmed via `cswap run` rather than by switching."""
+    return account.launch == "run" and get_agent(account.agent).switcher == "cswap"
+
+
+def uses_switch(account: Account) -> bool:
+    """True when warming `account` swaps its switcher's active account."""
+    return get_agent(account.agent).switcher is not None and not uses_run(account)
+
+
+def _error_lines(text: str | None) -> list[str]:
+    # cswap run announces itself on stderr ("Launching Account-N ..."); that is
+    # not the error, so drop it when picking the summary line.
+    lines = (text or "").strip().splitlines()
+    return [ln for ln in lines if ln.strip() and not ln.startswith("Launching ")]
 
 
 def _send(command: tuple[str, ...], message: str) -> None:
     """Send one non-interactive warmup message via the agent's CLI."""
     proc = subprocess.run([*command, message], capture_output=True, text=True, timeout=_SEND_TIMEOUT)
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        detail = _error_lines(proc.stderr) or _error_lines(proc.stdout)
         raise RuntimeError(detail[-1] if detail else f"{command[0]} exited {proc.returncode}")
 
 
@@ -93,8 +116,11 @@ def _listed(switcher: ModuleType, account: Account):
     return next((a for a in switcher.list_accounts() if a.matches(account.id)), None)
 
 
-def _reset(switcher: ModuleType | None) -> str | None:
+def _reset(switcher: ModuleType | None, account: Account | None = None) -> str | None:
     """Window reset time for the log line.
+
+    With `account` (run mode) read that account's own entry from the switcher's
+    list; otherwise read the active account, which is the one just switched to.
 
     A freshly-anchored window takes a few seconds to show up in `cswap --status`,
     so poll briefly rather than reading once and missing it.
@@ -103,11 +129,11 @@ def _reset(switcher: ModuleType | None) -> str | None:
         return None
     for attempt in range(4):
         try:
-            active = switcher.status()
+            current = _listed(switcher, account) if account else switcher.status()
         except CswapError:
             return None
-        if active and active.window_reset:
-            return active.window_reset
+        if current and current.window_reset:
+            return current.window_reset
         if attempt < 3:
             time.sleep(2)
     return None

@@ -17,7 +17,7 @@ from .config import Account, Config
 from .cron import to_trigger
 from .cswap import ActiveAccount, CswapError
 from .log import log_event
-from .warmup import FAILED, SKIPPED, WarmResult, warm_account
+from .warmup import FAILED, SKIPPED, WarmResult, uses_switch, warm_account
 
 # Serialises warmups so two coincident cron firings never run concurrently (FR5).
 _warmup_lock = threading.Lock()
@@ -35,9 +35,9 @@ def run_batch(config: Config, account_ids: list[str] | None = None) -> list[Warm
 
 
 def _run_serial(accounts: list[Account]) -> list[WarmResult]:
-    # Distinct switcher backends this batch will touch (agents may share one).
-    switchers = {get_agent(a.agent).switcher for a in accounts}
-    switchers.discard(None)
+    # Switcher backends this batch actually switches (agents may share one).
+    # Run-mode accounts never change the active account, so they need no restore.
+    switchers = {get_agent(a.agent).switcher for a in accounts if uses_switch(a)}
     saved = {name: _save_active(name) for name in switchers}
     results: list[WarmResult] = []
 
@@ -54,7 +54,7 @@ def _run_serial(accounts: list[Account]) -> list[WarmResult]:
             result = warm_account(account, backup_current=trusted.get(name, True))
             results.append(result)
             # SKIPPED means no switch happened, so whatever is live is unchanged.
-            if name is not None and result.outcome != SKIPPED:
+            if uses_switch(account) and result.outcome != SKIPPED:
                 trusted[name] = result.outcome != FAILED
                 if not trusted[name]:
                     log_event(

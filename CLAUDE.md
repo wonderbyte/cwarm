@@ -23,6 +23,21 @@ ruff check .
 pytest
 ```
 
+## Launch modes
+
+`launch` (config, default `"run"`) picks how a cswap-backed account is warmed:
+
+- `run` — `cswap run <id> -- <agent args> <message>` (`cswap.run_prefix`). No
+  switch, no settle; the active login is untouched. The reset time is read from
+  the warmed account's own `list_accounts()` entry, not `status()` (which is the
+  active account).
+- `switch` — `switch_to` → settle → send, as before.
+
+Agents with `switcher=None` ignore `launch`. **Batch save/restore only covers
+switchers that at least one account in the batch warms with `switch`** (see
+`warmup.uses_switch`); a run-only batch never calls `cswap switch`. The `trusted`
+backup flag likewise only tracks switch-mode accounts.
+
 ## Setup-token accounts
 
 `cswap._is_setup_token` flags an account when `usage.source == "headers"` or
